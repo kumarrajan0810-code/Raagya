@@ -1,5 +1,5 @@
 import type { Plugin } from 'vite';
-import { handleApiRequest } from './apiHandler';
+import { handleApiRequest } from './apiHandler.js';
 
 export function musicProxyPlugin(): Plugin {
   return {
