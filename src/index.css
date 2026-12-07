@@ -1,0 +1,190 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --obsidian: #131418;
+    --cream: #e6dac8;
+    --cream-ink: #1e1c1a;
+    --crimson: #e12d39;
+    --glass-bg: rgba(255, 255, 255, 0.08);
+    --glass-border: rgba(255, 255, 255, 0.2);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    margin: 0;
+    background-color: #111216;
+    color: #f5f2ec;
+    font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+  }
+}
+
+.font-editorial {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+
+.font-display-lux {
+  font-family: 'Syne', 'Outfit', sans-serif;
+}
+
+.font-mono-clean {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Vinylist Diagonal Split Canvas */
+.split-cream-panel {
+  clip-path: polygon(16% 0, 100% 0, 100% 100%, 0% 100%);
+}
+
+@media (max-width: 1023px) {
+  .split-cream-panel {
+    clip-path: none;
+  }
+}
+
+/* Photorealistic Conic Vinyl Specular Sheen */
+.vinyl-grooves {
+  background:
+    radial-gradient(circle at center, transparent 0%, transparent 29%, rgba(255, 255, 255, 0.05) 29.5%, transparent 30%, transparent 36%, rgba(255, 255, 255, 0.04) 36.5%, transparent 37%, transparent 45%, rgba(255, 255, 255, 0.05) 45.5%, transparent 46%, transparent 56%, rgba(255, 255, 255, 0.04) 56.5%, transparent 57%, transparent 68%, rgba(255, 255, 255, 0.05) 68.5%, transparent 69%, transparent 80%, rgba(255, 255, 255, 0.04) 80.5%, transparent 81%, transparent 94%, rgba(255, 255, 255, 0.06) 94.5%, transparent 95%),
+    conic-gradient(
+      from 35deg,
+      #0a0a0c 0deg,
+      #27282e 32deg,
+      #0c0c0f 74deg,
+      #1a1b20 140deg,
+      #09090b 195deg,
+      #2e3038 228deg,
+      #0b0b0e 272deg,
+      #191a1f 325deg,
+      #0a0a0c 360deg
+    );
+}
+
+@keyframes spin-vinyl {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vinyl-spin {
+  animation: spin-vinyl 7.5s linear infinite;
+}
+
+.vinyl-paused {
+  animation-play-state: paused;
+}
+
+/* Frosted Spatial Glass Pill (Image 2) */
+.glass-pill {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.06) 100%);
+  backdrop-filter: blur(26px) saturate(150%);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.glass-panel-dark {
+  background: rgba(16, 17, 22, 0.78);
+  backdrop-filter: blur(28px) saturate(140%);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* Slanted Parallelogram Hero Card (Image 3 ArtStation) */
+.slant-slice {
+  transform: skewX(-14deg);
+}
+.slant-slice-inner {
+  transform: skewX(14deg) scale(1.18);
+}
+
+/* Subtle Film Grain */
+.film-grain {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 0.5px, transparent 0.5px);
+  background-size: 4px 4px;
+}
+
+/* Refined minimal range slider */
+input[type='range'].lux-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='range'].lux-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+input[type='range'].lux-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #ffffff;
+  margin-top: -4px;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.65);
+  transition: transform 0.15s ease;
+}
+
+input[type='range'].lux-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.25);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes ambient-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(2%, -3%, 0) scale(1.06);
+  }
+}
+
+.animate-ambient-float {
+  animation: ambient-float 16s ease-in-out infinite;
+}
+
+/* Smooth thin scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
