@@ -46,6 +46,7 @@ class RaagyaAudioEngine {
   private onEnded: EndCallback | null = null;
   private onPlayStateChange: PlayStateCallback | null = null;
   private advancingTrack = false;
+  private lastLoadPerf = 0;
   private visibilityHooked = false;
 
   private hookVisibility() {
@@ -148,11 +149,18 @@ class RaagyaAudioEngine {
       },
       (playing, externalChange) => {
         if (!this.usingYouTube) return;
-        if (this.advancingTrack) return;
-        if (externalChange && playing !== this.isPlaying) {
-          this.isPlaying = playing;
-          if (!playing) this.stopLoop();
-          this.onPlayStateChange?.(playing);
+        if (playing) {
+          if (!this.isPlaying) {
+            this.isPlaying = true;
+            this.onPlayStateChange?.(true);
+          }
+          return;
+        }
+        if (this.advancingTrack || performance.now() - this.lastLoadPerf < 1500) return;
+        if (externalChange && this.isPlaying) {
+          this.isPlaying = false;
+          this.stopLoop();
+          this.onPlayStateChange?.(false);
         }
       }
     );
@@ -246,6 +254,7 @@ class RaagyaAudioEngine {
     const shouldFadeIn = !inBackground && this.nextTrackFadeInPending && this.crossfadeSec > 0 && autoPlay;
     this.nextTrackFadeInPending = false;
     this.advancingTrack = true;
+    this.lastLoadPerf = performance.now();
     this.stopInternal();
     this.crossfadeOutFired = false;
     this.currentTrack = track;
@@ -337,6 +346,7 @@ class RaagyaAudioEngine {
       });
       this.mediaEl.addEventListener('pause', () => {
         if (!this.usingMediaElement || this.advancingTrack || !this.mediaEl) return;
+        if (performance.now() - this.lastLoadPerf < 1000) return;
         // Ignore browser pause event right at end of stream when `ended` fires immediately after
         if (this.mediaEl.ended) return;
         if (this.isPlaying) {

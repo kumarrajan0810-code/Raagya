@@ -47,6 +47,8 @@ class YouTubePlayerBridge {
   private pollTimer: number | null = null;
   private active = false;
   private endedForCurrentLoad = false;
+  private awaitingFirstPlay = false;
+  private transitionUntil = 0;
   private visibilityListenerAttached = false;
   private onPlayingState: ((playing: boolean, externalPause?: boolean) => void) | null = null;
 
@@ -111,9 +113,12 @@ class YouTubePlayerBridge {
             if (!YTState) return;
             if (event.data === YTState.PLAYING) {
               this.endedForCurrentLoad = false;
+              this.awaitingFirstPlay = false;
+              this.transitionUntil = 0;
               this.startPolling();
-              this.onPlayingState?.(true, false);
+              this.onPlayingState?.(true, true);
             } else if (event.data === YTState.PAUSED) {
+              if (this.awaitingFirstPlay || Date.now() < this.transitionUntil) return;
               this.stopPolling();
               this.onPlayingState?.(false, true);
             } else if (event.data === YTState.ENDED) {
@@ -141,8 +146,10 @@ class YouTubePlayerBridge {
             this.stopPolling();
             this.onPlayingState?.(false, true);
           } else if (state === YTState.PLAYING) {
+            this.awaitingFirstPlay = false;
+            this.transitionUntil = 0;
             this.startPolling();
-            this.onPlayingState?.(true, false);
+            this.onPlayingState?.(true, true);
           }
         });
       }
@@ -169,6 +176,8 @@ class YouTubePlayerBridge {
   load(videoId: string, startSeconds = 0, autoPlay = true) {
     this.active = true;
     this.endedForCurrentLoad = false;
+    this.awaitingFirstPlay = autoPlay;
+    this.transitionUntil = autoPlay ? Date.now() + 2500 : 0;
     if (!this.ready || !this.player) {
       this.pendingVideo = { videoId, startSeconds, autoPlay };
       return;
@@ -184,6 +193,7 @@ class YouTubePlayerBridge {
 
   play() {
     this.active = true;
+    this.transitionUntil = Date.now() + 1200;
     if (!this.ready || !this.player) return;
     this.player.playVideo();
     this.startPolling();
