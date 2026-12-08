@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Compass,
-  Disc3,
   Home,
   Library,
   Search,
@@ -43,6 +42,7 @@ import {
 } from './types/music';
 import { EqualizerModal } from './components/EqualizerModal';
 import { FloatingGlassDock } from './components/FloatingGlassDock';
+import { RaagyaLogo } from './components/RaagyaLogo';
 import { GlassDrawer } from './components/GlassDrawer';
 import { LibraryAndPlaylists } from './components/LibraryAndPlaylists';
 import { LyricsTheater } from './components/LyricsTheater';
@@ -329,6 +329,10 @@ export function App() {
   }, [followedArtistIds]);
 
   const playNextRef = useRef<() => void>(() => {});
+  const preResolvedStreamRef = useRef<Map<string, { ytVideoId: string; duration?: number | null }>>(
+    new Map()
+  );
+  const preResolvingIdsRef = useRef<Set<string>>(new Set());
 
   const recordRecent = useCallback((trackId: string) => {
     setRecentIds((prev) => [trackId, ...prev.filter((id) => id !== trackId)].slice(0, 20));
@@ -339,18 +343,31 @@ export function App() {
       let playable = track;
 
       if (!playable.ytVideoId && !playable.audioUrl) {
-        setCurrentTrack(playable);
-        setDuration(playable.duration);
-        setCurrentTime(0);
-        setIsPlaying(true);
-        const resolved = await resolveTrackPlayable(playable.title, playable.artist);
-        if (resolved.ytVideoId) {
+        const preResolved = preResolvedStreamRef.current.get(playable.id);
+        if (preResolved?.ytVideoId) {
           playable = {
             ...playable,
-            ytVideoId: resolved.ytVideoId,
-            duration: resolved.duration || playable.duration,
+            ytVideoId: preResolved.ytVideoId,
+            duration: preResolved.duration || playable.duration,
           };
-          setTracks((prev) => prev.map((t) => (t.id === playable.id ? playable : t)));
+        } else {
+          setCurrentTrack(playable);
+          setDuration(playable.duration);
+          setCurrentTime(0);
+          setIsPlaying(true);
+          const resolved = await resolveTrackPlayable(playable.title, playable.artist);
+          if (resolved.ytVideoId) {
+            preResolvedStreamRef.current.set(playable.id, {
+              ytVideoId: resolved.ytVideoId,
+              duration: resolved.duration,
+            });
+            playable = {
+              ...playable,
+              ytVideoId: resolved.ytVideoId,
+              duration: resolved.duration || playable.duration,
+            };
+            setTracks((prev) => prev.map((t) => (t.id === playable.id ? playable : t)));
+          }
         }
       }
 
@@ -410,12 +427,22 @@ export function App() {
     const nextIdx = idx + 1;
     if (nextIdx < tracks.length) {
       void playTrack(tracks[nextIdx]);
+    } else if (sameSingerRecs.length > 0) {
+      const nextRec =
+        sameSingerRecs.find((r) => r.id !== currentTrack.id && !recentIds.slice(0, 6).includes(r.id)) ||
+        sameSingerRecs[0];
+      if (nextRec) {
+        void playTrack(nextRec);
+        return;
+      }
+    } else if (tracks.length > 1) {
+      void playTrack(tracks[0]);
     } else if (repeat === 'all' && tracks.length > 0) {
       void playTrack(tracks[0]);
     } else {
       setIsPlaying(false);
     }
-  }, [currentTrack, playTrack, queue, repeat, shuffle, tracks]);
+  }, [currentTrack, playTrack, queue, recentIds, repeat, sameSingerRecs, shuffle, tracks]);
 
   const handlePrev = useCallback(() => {
     if (!currentTrack || tracks.length === 0) return;
@@ -501,6 +528,53 @@ export function App() {
     playNextRef.current = handleNext;
   }, [handleNext]);
 
+  // Pre-resolve the next 2 upcoming tracks while the current track plays so auto-advance in background has 0 async gap
+  useEffect(() => {
+    if (!currentTrack) return;
+    const idx = tracks.findIndex((t) => t.id === currentTrack.id);
+    const upcoming: Track[] = [
+      ...queue.slice(0, 2),
+      ...(idx >= 0 ? tracks.slice(idx + 1, idx + 3) : tracks.slice(0, 2)),
+      ...sameSingerRecs.slice(0, 1),
+    ];
+
+    for (const candidate of upcoming) {
+      if (
+        !candidate ||
+        candidate.ytVideoId ||
+        candidate.audioUrl ||
+        preResolvedStreamRef.current.has(candidate.id) ||
+        preResolvingIdsRef.current.has(candidate.id)
+      ) {
+        continue;
+      }
+      preResolvingIdsRef.current.add(candidate.id);
+      void resolveTrackPlayable(candidate.title, candidate.artist)
+        .then((res) => {
+          if (!res.ytVideoId) return;
+          preResolvedStreamRef.current.set(candidate.id, {
+            ytVideoId: res.ytVideoId,
+            duration: res.duration,
+          });
+          const applyPatch = (list: Track[]) =>
+            list.map((item) =>
+              item.id === candidate.id
+                ? {
+                    ...item,
+                    ytVideoId: item.ytVideoId || res.ytVideoId!,
+                    duration: res.duration || item.duration,
+                  }
+                : item
+            );
+          setQueue(applyPatch);
+          setTracks(applyPatch);
+        })
+        .finally(() => {
+          preResolvingIdsRef.current.delete(candidate.id);
+        });
+    }
+  }, [currentTrack, queue, sameSingerRecs, tracks]);
+
   useEffect(() => {
     audioEngine.setCallbacks(
       (sec) => {
@@ -511,6 +585,9 @@ export function App() {
       },
       () => {
         playNextRef.current();
+      },
+      (playing) => {
+        setIsPlaying(playing);
       }
     );
   }, []);
@@ -786,9 +863,7 @@ export function App() {
               onClick={() => setMainTab('home')}
               className="flex items-center gap-2.5 cursor-pointer pl-1 shrink-0"
             >
-              <div className="w-8 h-8 rounded-full bg-white text-[#111216] flex items-center justify-center shadow">
-                <Disc3 className="w-4 h-4" />
-              </div>
+              <RaagyaLogo className="w-8 h-8 shrink-0 shadow rounded-full" variant="light" />
               <span className="font-display-lux font-bold tracking-tight text-base text-white">
                 raagya
               </span>

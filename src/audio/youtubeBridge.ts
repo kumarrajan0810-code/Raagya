@@ -46,19 +46,29 @@ class YouTubePlayerBridge {
   private targetVolume = 82;
   private pollTimer: number | null = null;
   private active = false;
+  private endedForCurrentLoad = false;
+  private visibilityListenerAttached = false;
+  private onPlayingState: ((playing: boolean, externalPause?: boolean) => void) | null = null;
 
   private onTimeUpdate: ((sec: number, dur: number) => void) | null = null;
   private onEnded: (() => void) | null = null;
-  private onPlayingState: ((playing: boolean) => void) | null = null;
 
   setCallbacks(
     onTime: (sec: number, dur: number) => void,
     onEnd: () => void,
-    onState?: (playing: boolean) => void
+    onState?: (playing: boolean, externalPause?: boolean) => void
   ) {
     this.onTimeUpdate = onTime;
     this.onEnded = onEnd;
     this.onPlayingState = onState || null;
+  }
+
+  private emitEndedOnce() {
+    if (this.endedForCurrentLoad) return;
+    this.endedForCurrentLoad = true;
+    this.stopPolling();
+    this.onPlayingState?.(false, false);
+    this.onEnded?.();
   }
 
   mount(elementId: string) {
@@ -83,6 +93,11 @@ class YouTubePlayerBridge {
         events: {
           onReady: () => {
             this.ready = true;
+            const hostEl = document.getElementById(elementId);
+            const iframe = hostEl?.tagName === 'IFRAME' ? hostEl : hostEl?.querySelector('iframe');
+            if (iframe instanceof HTMLIFrameElement) {
+              iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
+            }
             this.player?.setVolume(this.targetVolume);
             if (this.pendingVideo) {
               const p = this.pendingVideo;
@@ -95,19 +110,42 @@ class YouTubePlayerBridge {
             const YTState = window.YT?.PlayerState;
             if (!YTState) return;
             if (event.data === YTState.PLAYING) {
+              this.endedForCurrentLoad = false;
               this.startPolling();
-              this.onPlayingState?.(true);
+              this.onPlayingState?.(true, false);
             } else if (event.data === YTState.PAUSED) {
               this.stopPolling();
-              this.onPlayingState?.(false);
+              this.onPlayingState?.(false, true);
             } else if (event.data === YTState.ENDED) {
-              this.stopPolling();
-              this.onPlayingState?.(false);
-              this.onEnded?.();
+              this.emitEndedOnce();
             }
+          },
+          onError: () => {
+            if (!this.active) return;
+            // Skip broken/unplayable stream rather than halting background queue
+            this.emitEndedOnce();
           },
         },
       });
+
+      if (!this.visibilityListenerAttached) {
+        this.visibilityListenerAttached = true;
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState !== 'visible' || !this.active || !this.ready || !this.player) return;
+          const YTState = window.YT?.PlayerState;
+          if (!YTState) return;
+          const state = this.player.getPlayerState();
+          if (state === YTState.ENDED) {
+            this.emitEndedOnce();
+          } else if (state === YTState.PAUSED) {
+            this.stopPolling();
+            this.onPlayingState?.(false, true);
+          } else if (state === YTState.PLAYING) {
+            this.startPolling();
+            this.onPlayingState?.(true, false);
+          }
+        });
+      }
     };
 
     if (window.YT?.Player) {
@@ -130,6 +168,7 @@ class YouTubePlayerBridge {
 
   load(videoId: string, startSeconds = 0, autoPlay = true) {
     this.active = true;
+    this.endedForCurrentLoad = false;
     if (!this.ready || !this.player) {
       this.pendingVideo = { videoId, startSeconds, autoPlay };
       return;
@@ -183,12 +222,22 @@ class YouTubePlayerBridge {
     this.stopPolling();
     this.pollTimer = window.setInterval(() => {
       if (!this.active || !this.ready || !this.player) return;
+      const YTState = window.YT?.PlayerState;
+      const state = this.player.getPlayerState();
+      if (YTState && state === YTState.ENDED) {
+        this.emitEndedOnce();
+        return;
+      }
       const cur = this.player.getCurrentTime();
       const dur = this.player.getDuration();
       if (Number.isFinite(cur)) {
-        this.onTimeUpdate?.(cur, Number.isFinite(dur) && dur > 0 ? dur : 0);
+        const validDur = Number.isFinite(dur) && dur > 0 ? dur : 0;
+        this.onTimeUpdate?.(cur, validDur);
+        if (validDur > 5 && cur >= validDur - 0.35 && !this.endedForCurrentLoad) {
+          this.emitEndedOnce();
+        }
       }
-    }, 250);
+    }, 300);
   }
 
   private stopPolling() {

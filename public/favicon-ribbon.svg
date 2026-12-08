@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="fav-main" x1="15%" y1="12%" x2="88%" y2="88%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="72%" stop-color="#F1F3F7" />
+      <stop offset="100%" stop-color="#D7DCE4" />
+    </linearGradient>
+    <linearGradient id="fav-fold-upper" x1="85%" y1="20%" x2="22%" y2="75%">
+      <stop offset="0%" stop-color="#767C88" />
+      <stop offset="55%" stop-color="#C8CDD6" />
+      <stop offset="100%" stop-color="#FFFFFF" />
+    </linearGradient>
+    <linearGradient id="fav-fold-lower" x1="25%" y1="45%" x2="80%" y2="85%">
+      <stop offset="0%" stop-color="#7C828E" />
+      <stop offset="60%" stop-color="#CFD4DC" />
+      <stop offset="100%" stop-color="#F7F8FA" />
+    </linearGradient>
+  </defs>
+
+  <circle cx="32" cy="32" r="32" fill="#07080B" />
+
+  <!-- Under-fold 1: inner curve of the R bowl curling downward to the waist -->
+  <path
+    d="M 43.2 17.5 C 46.8 18.8 49.0 21.8 48.0 25.0 C 46.6 29.4 36.2 29.8 31.2 32.6 C 28.4 34.2 27.6 36.6 29.4 38.6 L 27.4 35.8 C 26.2 32.8 29.4 29.8 34.2 28.0 C 39.2 26.1 43.6 24.4 43.8 21.0 C 43.9 19.3 43.0 18.2 41.6 17.6 Z"
+    fill="url(#fav-fold-upper)"
+  />
+
+  <!-- Under-fold 2: shaded ribbon crease along the upper-inner edge of the R leg -->
+  <path
+    d="M 30.8 33.4 C 36.8 33.6 43.2 36.8 48.6 43.6 C 44.6 42.8 40.4 40.4 36.2 38.4 C 33.0 36.9 30.0 36.4 28.6 35.2 Z"
+    fill="url(#fav-fold-lower)"
+  />
+
+  <!-- Bright top note head + stem + curved ribbon crown -->
+  <path
+    d="M 21.8 14.0 C 29.2 9.4 40.6 9.8 46.8 14.4 C 49.6 16.5 50.4 20.0 48.8 23.4 C 48.6 19.6 45.6 17.6 40.8 17.2 C 35.6 16.7 29.6 17.6 24.4 19.6 L 24.4 43.2 C 24.4 48.9 19.2 53.2 14.2 52.3 C 9.8 51.5 8.8 46.5 11.4 42.2 C 13.8 38.2 18.4 37.2 21.8 38.8 Z"
+    fill="url(#fav-main)"
+  />
+
+  <!-- Bright folded waist U-turn & pointed calligraphy tail -->
+  <path
+    d="M 32.4 29.4 C 28.2 30.8 26.6 33.4 27.6 36.2 C 28.8 39.2 33.6 39.6 38.2 42.2 C 44.2 45.6 49.4 49.8 55.6 50.2 C 50.4 48.4 46.2 44.6 41.2 40.2 C 36.8 36.4 33.2 34.4 30.6 34.0 C 29.2 33.8 29.4 31.2 32.4 29.4 Z"
+    fill="url(#fav-main)"
+  />
+</svg>

@@ -55,7 +55,12 @@ export function updateMediaSessionMetadata(track: Track | null, isPlaying: boole
     title: track.title,
     artist: track.artist,
     album: track.album,
-    artwork: artSrc ? [{ src: artSrc, sizes: '512x512', type: 'image/jpeg' }] : [],
+    artwork: artSrc
+      ? [
+          { src: artSrc, sizes: '256x256', type: 'image/jpeg' },
+          { src: artSrc, sizes: '512x512', type: 'image/jpeg' },
+        ]
+      : [],
   });
 
   ms.playbackState = isPlaying ? 'playing' : 'paused';

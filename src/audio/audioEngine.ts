@@ -4,6 +4,10 @@ import { youtubeBridge } from './youtubeBridge';
 
 type TimeCallback = (time: number) => void;
 type EndCallback = () => void;
+type PlayStateCallback = (playing: boolean) => void;
+
+const IS_MOBILE_BROWSER =
+  typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
 class RaagyaAudioEngine {
   private ctx: AudioContext | null = null;
@@ -40,6 +44,25 @@ class RaagyaAudioEngine {
   private lastStepIndex = -1;
   private onTimeUpdate: TimeCallback | null = null;
   private onEnded: EndCallback | null = null;
+  private onPlayStateChange: PlayStateCallback | null = null;
+  private advancingTrack = false;
+  private visibilityHooked = false;
+
+  private hookVisibility() {
+    if (this.visibilityHooked || typeof document === 'undefined') return;
+    this.visibilityHooked = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        if (this.ctx && this.ctx.state === 'suspended' && this.isPlaying) {
+          void this.ctx.resume().catch(() => {});
+        }
+        if (this.fadeMultiplier !== 1 && !this.fadeInTimer) {
+          this.fadeMultiplier = 1;
+          this.applyEffectiveOutputVolume();
+        }
+      }
+    });
+  }
 
   private ensureContext() {
     if (this.ctx) {
@@ -102,9 +125,11 @@ class RaagyaAudioEngine {
     return this.eqFilters[0];
   }
 
-  setCallbacks(onTime: TimeCallback, onEnd: EndCallback) {
+  setCallbacks(onTime: TimeCallback, onEnd: EndCallback, onPlayState?: PlayStateCallback) {
     this.onTimeUpdate = onTime;
     this.onEnded = onEnd;
+    this.onPlayStateChange = onPlayState || null;
+    this.hookVisibility();
 
     youtubeBridge.setCallbacks(
       (sec, dur) => {
@@ -117,8 +142,18 @@ class RaagyaAudioEngine {
       () => {
         if (!this.usingYouTube) return;
         if (this.crossfadeOutFired) return;
+        this.advancingTrack = true;
         this.isPlaying = false;
         this.onEnded?.();
+      },
+      (playing, externalChange) => {
+        if (!this.usingYouTube) return;
+        if (this.advancingTrack) return;
+        if (externalChange && playing !== this.isPlaying) {
+          this.isPlaying = playing;
+          if (!playing) this.stopLoop();
+          this.onPlayStateChange?.(playing);
+        }
       }
     );
   }
@@ -143,13 +178,18 @@ class RaagyaAudioEngine {
 
   private startCrossfadeIn() {
     this.clearFadeInTimer();
+    if (typeof document !== 'undefined' && document.hidden) {
+      this.fadeMultiplier = 1;
+      this.applyEffectiveOutputVolume();
+      return;
+    }
     const fadeInMs = Math.min(3500, Math.max(800, this.crossfadeSec * 650));
     const startAt = performance.now();
     this.fadeMultiplier = 0.12;
     this.applyEffectiveOutputVolume();
 
     this.fadeInTimer = window.setInterval(() => {
-      if (!this.isPlaying) {
+      if (!this.isPlaying || (typeof document !== 'undefined' && document.hidden)) {
         this.clearFadeInTimer();
         this.fadeMultiplier = 1;
         this.applyEffectiveOutputVolume();
@@ -167,7 +207,13 @@ class RaagyaAudioEngine {
   }
 
   private handleCrossfadeTail(sec: number, dur: number) {
-    if (this.crossfadeSec <= 0 || dur <= 14 || !this.isPlaying) {
+    // In backgrounded tabs timers/rAF throttle heavily; skip volume attenuation so native `ended` transitions cleanly at 100% volume.
+    if (
+      this.crossfadeSec <= 0 ||
+      dur <= 14 ||
+      !this.isPlaying ||
+      (typeof document !== 'undefined' && document.hidden)
+    ) {
       if (this.fadeMultiplier !== 1 && !this.fadeInTimer) {
         this.fadeMultiplier = 1;
         this.applyEffectiveOutputVolume();
@@ -184,6 +230,7 @@ class RaagyaAudioEngine {
       if (remaining <= 0.6 && !this.crossfadeOutFired) {
         this.crossfadeOutFired = true;
         this.nextTrackFadeInPending = true;
+        this.advancingTrack = true;
         this.isPlaying = false;
         this.stopLoop();
         this.onEnded?.();
@@ -195,8 +242,10 @@ class RaagyaAudioEngine {
   }
 
   loadTrack(track: Track, autoPlay = true, videoOverrideId?: string) {
-    const shouldFadeIn = this.nextTrackFadeInPending && this.crossfadeSec > 0 && autoPlay;
+    const inBackground = typeof document !== 'undefined' && document.hidden;
+    const shouldFadeIn = !inBackground && this.nextTrackFadeInPending && this.crossfadeSec > 0 && autoPlay;
     this.nextTrackFadeInPending = false;
+    this.advancingTrack = true;
     this.stopInternal();
     this.crossfadeOutFired = false;
     this.currentTrack = track;
@@ -213,6 +262,7 @@ class RaagyaAudioEngine {
       this.applyEffectiveOutputVolume();
       youtubeBridge.load(ytId, 0, autoPlay);
       if (shouldFadeIn) this.startCrossfadeIn();
+      this.advancingTrack = false;
       this.onTimeUpdate?.(0);
       return;
     }
@@ -233,6 +283,7 @@ class RaagyaAudioEngine {
     } else {
       this.onTimeUpdate?.(0);
     }
+    this.advancingTrack = false;
   }
 
   /**
@@ -248,17 +299,55 @@ class RaagyaAudioEngine {
   }
 
   private setupMediaElement(url: string) {
-    this.ensureContext();
+    if (!IS_MOBILE_BROWSER) {
+      this.ensureContext();
+    }
     if (!this.mediaEl) {
-      this.mediaEl = new Audio();
+      this.mediaEl = document.createElement('audio');
       this.mediaEl.preload = 'auto';
+      this.mediaEl.setAttribute('playsinline', '');
+      this.mediaEl.setAttribute('webkit-playsinline', '');
+      this.mediaEl.style.cssText = 'position:fixed;width:0;height:0;opacity:0;pointer-events:none;';
+      document.body?.appendChild(this.mediaEl);
+
       this.mediaEl.addEventListener('loadedmetadata', () => {
         if (this.mediaEl && Number.isFinite(this.mediaEl.duration) && this.mediaEl.duration > 0) {
           this.duration = this.mediaEl.duration;
         }
       });
+      // Native timeupdate keeps progress and end transitions running in background even when rAF pauses
+      this.mediaEl.addEventListener('timeupdate', () => {
+        if (!this.usingMediaElement || !this.mediaEl || !this.isPlaying) return;
+        this.currentTime = this.mediaEl.currentTime;
+        if (Number.isFinite(this.mediaEl.duration) && this.mediaEl.duration > 0) {
+          this.duration = this.mediaEl.duration;
+        }
+        this.handleCrossfadeTail(this.currentTime, this.duration);
+        if (this.isPlaying) {
+          this.onTimeUpdate?.(this.currentTime);
+        }
+      });
+      this.mediaEl.addEventListener('play', () => {
+        if (!this.usingMediaElement || this.advancingTrack) return;
+        if (!this.isPlaying) {
+          this.isPlaying = true;
+          this.startLoop();
+          this.onPlayStateChange?.(true);
+        }
+      });
+      this.mediaEl.addEventListener('pause', () => {
+        if (!this.usingMediaElement || this.advancingTrack || !this.mediaEl) return;
+        // Ignore browser pause event right at end of stream when `ended` fires immediately after
+        if (this.mediaEl.ended) return;
+        if (this.isPlaying) {
+          this.isPlaying = false;
+          this.stopLoop();
+          this.onPlayStateChange?.(false);
+        }
+      });
       this.mediaEl.addEventListener('ended', () => {
         if (this.crossfadeOutFired) return;
+        this.advancingTrack = true;
         this.isPlaying = false;
         this.onEnded?.();
       });
@@ -268,7 +357,7 @@ class RaagyaAudioEngine {
           const src = this.mediaEl.src;
           this.attemptedCorsAudio = false;
           this.mediaCorsBypassed = true;
-          this.mediaEl.crossOrigin = null;
+          this.mediaEl.removeAttribute('crossorigin');
           this.mediaEl.src = src;
           if (this.isPlaying) {
             void this.mediaEl.play().catch(() => {});
@@ -277,13 +366,20 @@ class RaagyaAudioEngine {
       });
     }
 
-    this.attemptedCorsAudio = true;
-    this.mediaCorsBypassed = false;
-    this.mediaEl.crossOrigin = 'anonymous';
+    if (IS_MOBILE_BROWSER) {
+      // Keep native OS background playback active on iOS/Android without Web AudioContext suspension
+      this.attemptedCorsAudio = false;
+      this.mediaCorsBypassed = true;
+      this.mediaEl.removeAttribute('crossorigin');
+    } else {
+      this.attemptedCorsAudio = true;
+      this.mediaCorsBypassed = false;
+      this.mediaEl.crossOrigin = 'anonymous';
+    }
     this.mediaEl.src = url;
     this.applyEffectiveOutputVolume();
 
-    if (this.ctx && !this.mediaSource) {
+    if (!IS_MOBILE_BROWSER && this.ctx && !this.mediaSource) {
       try {
         this.mediaSource = this.ctx.createMediaElementSource(this.mediaEl);
         this.mediaSource.connect(this.getChainInput());
@@ -302,7 +398,9 @@ class RaagyaAudioEngine {
       return;
     }
 
-    this.ensureContext();
+    if (!this.usingMediaElement || !IS_MOBILE_BROWSER) {
+      this.ensureContext();
+    }
     this.lastTickPerf = performance.now();
 
     if (this.usingMediaElement && this.mediaEl) {
@@ -377,6 +475,14 @@ class RaagyaAudioEngine {
     }
     if (this.usingMediaElement) {
       const isLocal = Boolean(this.currentTrack?.isLocalUpload);
+      if (IS_MOBILE_BROWSER) {
+        return {
+          eqActive: false,
+          sourceType: isLocal ? 'local' : 'audius',
+          detail:
+            'Mobile background audio active: native stream runs directly through OS audio so playback and lockscreen controls stay alive when minimized.',
+        };
+      }
       if (this.mediaCorsBypassed) {
         return {
           eqActive: false,

@@ -1,0 +1,16 @@
+{
+  "name": "RAAGYA — Vinylist & Spatial Music Studio",
+  "short_name": "Raagya",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#111216",
+  "theme_color": "#111216",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
